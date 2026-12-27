@@ -1,154 +1,45 @@
-# Return Envelope
+# Outputs of the Steps
 
-Reference for the return shape and all error envelopes produced by the list-curator orchestrator.
+Each model step of the list curator returns one JSON object with exactly the outputs of its row. All of them are required.
 
-## Success envelope
+| Step | Outputs |
+|---|---|
+| propose | `seedUrls`, `outputSchema`, `plan`, `listName`, `instructions` |
+| collect | `candidateMembers`, `dispatchedRuns`, `failures`, `listName` |
+| create | `listId`, `memberCount`, `accountsCreated`, `contactsCreated`, `failures`, `summary` |
 
-Returned after Step 7b completes.
+## create
 
 ```json
 {
   "listId": "<crm_list_create.id>",
   "memberCount": 10,
-  "accountsCreated": 8,
-  "contactsCreated": 10,
+  "accountsCreated": 0,
+  "contactsCreated": 0,
   "failures": [
-    {"rowIndex": 2, "stage": "company-discovery", "error": "no_domain"},
-    {"rowIndex": 5, "stage": "contact-discovery", "accountId": "acc_xyz", "error": "timeout"}
+    {"rowIndex": 2, "stage": "crm-list-member-add", "error": "<reason>"}
   ],
-  "summary": "Curated 10/12 members (8 accounts, 10 contacts) from 14 scraped rows. 2 failures."
+  "summary": "Added 10 of 11 members to the list. 1 could not be added."
 }
 ```
 
-`memberCount` reflects how many were ACTUALLY added (`addedCount`), not how many were proposed.
+- `memberCount` is the number of members that were ACTUALLY added, not the number approved.
+- `accountsCreated` and `contactsCreated` count the CRM records that the approved rows name as newly created; `0` when the rows do not say.
+- When the list could not be created, `listId` is `""`, `memberCount` is `0`, `failures` has the one entry of the stage `crm-list-create`, and `summary` says that no member was added.
 
-## Error envelopes (early exits)
+## Failure entries
 
-All early-exit envelopes share the same shape as the success envelope but with `listId: ""` and a summary describing the exit reason.
+An entry has `stage` and `error`, and `rowIndex` or `accountId` where the table says so. No other field is kept.
 
-### unsupported targetMemberType (Step 1)
+| stage | Step | rowIndex | accountId | When |
+|---|---|---|---|---|
+| `validate` | collect | — | — | `targetMemberType` is not supported |
+| `web-scrape` | collect | — | — | the scrape failed, waited for an approval or gave no item |
+| `company-discovery` | collect | present | — | no account for this row |
+| `contact-discovery` | collect | present | present | no contacts for this account |
+| `crm-list-create` | create | — | — | the list could not be created |
+| `crm-list-member-add` | create | present | — | this member could not be added |
 
-```json
-{
-  "listId": "",
-  "memberCount": 0,
-  "accountsCreated": 0,
-  "contactsCreated": 0,
-  "failures": [{"stage": "validate", "error": "unsupported_targetMemberType"}],
-  "summary": "targetMemberType must be 'contact' or 'account'. The 'mixed' variant is not supported."
-}
-```
+`error` is one sentence that the person can read.
 
-### Gate 1 rejected (Step 2)
-
-```json
-{
-  "listId": "",
-  "memberCount": 0,
-  "accountsCreated": 0,
-  "contactsCreated": 0,
-  "failures": [{"stage": "gate-1", "error": "rejected"}],
-  "summary": "Operator rejected scrape-schema at Gate 1."
-}
-```
-
-### Scrape returned zero items (Step 3)
-
-```json
-{
-  "listId": "",
-  "memberCount": 0,
-  "accountsCreated": 0,
-  "contactsCreated": 0,
-  "failures": [{"stage": "web-scrape", "error": "no_items"}],
-  "summary": "Scrape returned no items — nothing to curate."
-}
-```
-
-### Scrape child failed (Step 3)
-
-```json
-{
-  "listId": "",
-  "memberCount": 0,
-  "accountsCreated": 0,
-  "contactsCreated": 0,
-  "failures": [{"stage": "web-scrape", "error": "<agent_run failure reason>"}],
-  "summary": "Web-scrape child failed — run cannot continue."
-}
-```
-
-### Zero members survived all stages (Step 6)
-
-```json
-{
-  "listId": "",
-  "memberCount": 0,
-  "accountsCreated": 3,
-  "contactsCreated": 0,
-  "failures": [],
-  "summary": "Zero members survived all stages — nothing to materialize."
-}
-```
-
-### Gate 2 rejected (Step 6)
-
-```json
-{
-  "listId": "",
-  "memberCount": 0,
-  "accountsCreated": 8,
-  "contactsCreated": 10,
-  "failures": [{"stage": "gate-2", "error": "rejected"}],
-  "summary": "Operator rejected final list at Gate 2."
-}
-```
-
-### crm_list_create throws (Step 7a)
-
-```json
-{
-  "listId": "",
-  "memberCount": 0,
-  "accountsCreated": 8,
-  "contactsCreated": 10,
-  "failures": [{"stage": "crm-list-create", "error": "<stringify error>"}],
-  "summary": "Failed to create CRM list — no members were added."
-}
-```
-
-## Failure object schema
-
-Each entry in `failures[]` follows this shape:
-
-```json
-{
-  "rowIndex": 2,
-  "stage": "company-discovery",
-  "error": "no_domain",
-  "accountId": "acc_xyz",
-  "contactId": "ct_abc"
-}
-```
-
-Fields `rowIndex`, `accountId`, and `contactId` are optional and present only when relevant to the stage.
-
-| stage | rowIndex | accountId | notes |
-|---|---|---|---|
-| `validate` | — | — | Step 1 type check |
-| `gate-1` | — | — | Gate 1 rejection |
-| `web-scrape` | — | — | Step 3 child failure |
-| `company-discovery` | present | — | Step 4 per-row failure |
-| `contact-discovery` | present | present | Step 5 per-account failure |
-| `crm-list-create` | — | — | Step 7a throw |
-| `crm-list-member-add` | — | — | Step 7b per-member throw |
-| `gate-2` | — | — | Gate 2 rejection |
-
-## memberRef construction
-
-| targetMemberType | memberRefs shape | crm_list_create.objectType |
-|---|---|---|
-| `"account"` | `[{objectType: "account", objectId: aId}, ...]` | `"account"` |
-| `"contact"` | `[{objectType: "contact", objectId: cId}, ...]` | `"contact"` |
-
-`objectType` values are the CRM facade enum (`"contact"` or `"account"`), NOT the legacy `@cinatra-ai/entity-{accounts,contacts}:*` typeHints.
+A rejection in a review is no failure entry: the flow ends the run by itself.

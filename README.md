@@ -8,9 +8,9 @@ The orchestration methodology behind Cinatra's list curator: how to turn an ask 
 
 **Configuration:** None. The skill carries no credentials and reads no settings; the host supplies the CRM and agent-dispatch tools.
 
-**Development:** Clone the repository and run `node extension-kind-gate.mjs --package-root .` to validate the manifest. The bundle lives in `skills/list-curation/` — a `SKILL.md` router plus one-hop reference files.
+**Development:** The extension conformance gate in CI validates the manifest. The bundle lives in `skills/list-curation/` — a `SKILL.md` router plus one-hop reference files.
 
-**Troubleshooting:** A `stage: "gate-1"` or `"gate-2"` failure means the operator rejected at a checkpoint. A `"mixed"` member type is rejected on purpose — CRM lists are per object type. Per-row failures are reported without aborting the run.
+**Troubleshooting:** A rejection in one of the two reviews ends the run, and no list is created. A `"mixed"` member type is not supported on purpose — CRM lists are per object type. Per-row failures are reported without aborting the run.
 
 ## Works with
 
@@ -20,7 +20,7 @@ The orchestration methodology behind Cinatra's list curator: how to turn an ask 
 ## Capabilities
 
 - Derive a seed-URL and scrape plan from a plain-language intent
-- Pause for operator review before scraping and again before writing to the CRM
+- Work between two operator reviews: of the plan before scraping, and of the members before the list is created
 - Dispatch and poll the scraping, company-discovery and contact-discovery steps
 - Create a typed CRM list and add every approved member
-- Report per-row failures in the response envelope instead of aborting the run
+- Report per-row failures in the outputs of the step instead of aborting the run
