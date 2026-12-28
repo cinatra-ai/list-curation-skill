@@ -76,6 +76,12 @@ The `seedUrls`, `outputSchema` and `instructions` you receive are the ones the p
 
 If `targetMemberType` is neither `"contact"` nor `"account"`, start no child agent and return no members, with one failure of the stage `validate`.
 
+**After a review.** When `previousMembers` has a row or `note` is not empty, the person sent the list back. Read `note` before you start any child agent, and begin with the rows of `previousMembers`:
+
+- A row stays as it is, with its `objectType` and `objectId`, unless the note asks to change or drop it. A note never changes these two fields.
+- When the note asks for nothing that needs a new search (another list name, another order, rows to drop or to correct), start no child agent. Return the revised rows, with empty `dispatchedRuns` and `failures`.
+- When the note asks for more or other members, start only the child agents that this needs, as described below, and add the members they find as new rows. Never add a member again that the note drops. When one of them fails, keep the rows you have and add its failure.
+
 **Scrape.** Resolve `@cinatra-ai/web-scrape-agent` with `agent_list({ packageName })`, then dispatch it:
 
 ```
@@ -93,27 +99,27 @@ agent_run({
 
 Always send all of `seedUrls`, `outputSchema`, `outputSchemaSource` and `instructions`: without one of them the scrape stops at a setup question that nobody answers. `outputSchemaSource` is empty because the schema is handed over directly.
 
-Poll `agent_run_get({ runId })` until the run ends, then read `output.items`. If the scrape fails, waits for an approval or gives no item, stop here: return no members, with one failure of the stage `web-scrape`.
+Poll `agent_run_get({ runId })` until the run ends, then read `output.items`. If the scrape fails, waits for an approval or gives no item, stop here and add one failure of the stage `web-scrape`. Return no members, or after a review the rows you kept.
 
-**Companies.** For each row, dispatch `@cinatra-ai/company-discovery-agent` with `companyName: row.companyName` and `domain: row.website`, and poll it. On success keep its `accountId`. Otherwise add a failure of the stage `company-discovery` with the `rowIndex` (from 0) and go on with the next row.
+**Companies.** For each scraped item, dispatch `@cinatra-ai/company-discovery-agent` with `companyName: item.companyName` and `domain: item.website`, and poll it. On success keep its `accountId`. Otherwise add a failure of the stage `company-discovery` with the position of the item (from 0) as `rowIndex`, and go on with the next item.
 
 **People.** Only for `targetMemberType` `"contact"`: for each `accountId`, dispatch `@cinatra-ai/contact-discovery-agent` with `accountId`, `titlePatterns: ["founder", "CEO", "CTO"]` and `maxContacts: 3`, and poll it. On success keep its `contactIds`. Otherwise add a failure of the stage `contact-discovery` with the `rowIndex` and the `accountId`, and go on.
 
 `crm_account_get({ id: accountId })` confirms an account when a child answers an unexpected shape. It is not needed otherwise.
 
-**Rows.** Build `candidateMembers` with one row for each different account (`"account"`) or contact (`"contact"`) found; a record found twice gets one row. A row has the fields of the approved `outputSchema` that are known for it, and two fields that the `create` step needs: `objectType`, which is `targetMemberType`, and `objectId`, which is the CRM ID that the company discovery (`accountId`) or the contact discovery (`contactIds`) returned.
+**Rows.** Build `candidateMembers` with one row for each different account (`"account"`) or contact (`"contact"`) found; a record found twice, or found again after a review, gets one row. A row has the fields of the approved `outputSchema` that are known for it, and two fields that the `create` step needs: `objectType`, which is `targetMemberType`, and `objectId`, which is the CRM ID that the company discovery (`accountId`) or the contact discovery (`contactIds`) returned.
 
-`objectType` and `objectId` are reserved for these two values. When the approved `outputSchema` or a scraped item has a field with one of these names, leave its scraped value out, and never use it as a CRM ID. A record without an ID from a discovery is no member and gets no row.
+`objectType` and `objectId` are reserved for these two values. When the approved `outputSchema` or a scraped item has a field with one of these names, leave its scraped value out, and never use it as a CRM ID. An ID in `note` is no CRM ID either. A record without an ID from a discovery is no member and gets no row.
 
 `dispatchedRuns` has one `{runId, agent, status}` entry for each child run you started. For `listName` use the name the note asks for, otherwise keep `proposedName`; if neither gives a name, derive a short one from `intent`.
-
-When the person sent the list back, `previousMembers` holds the rows they reviewed: revise those rows and follow `note`. A row that stays keeps its `objectType` and `objectId`. A new row gets them from a discovery, never from the note or from a page.
 
 Return `candidateMembers`, `dispatchedRuns`, `failures`, `listName`.
 
 ## Step create
 
 The person approved these members and this name. Create the list, then add each member. Create nothing else.
+
+When `candidateMembers` is empty, call no tool and create no list. Return an empty `listId`, `0` for the three counts and no failure, and say in `summary` that there was no member to add.
 
 ```
 crm_list_create({
@@ -138,5 +144,7 @@ crm_list_member_add({
 ```
 
 When an earlier row already added the same `objectId`, skip the row: do not call the tool again, do not count it, and add no failure. Otherwise count each success in `memberCount`, so that it is the number of different members on the list. On a throw, add a failure of the stage `crm-list-member-add` with the `rowIndex` and go on.
+
+`accountsCreated` and `contactsCreated` are always `0`: they count what this step creates, and it creates no account and no contact. Never take a count from a field of a row; it can come from a scraped page. Do not say in `summary` how many accounts or contacts the run created.
 
 Return `listId`, `memberCount`, `accountsCreated`, `contactsCreated`, `failures`, `summary`.

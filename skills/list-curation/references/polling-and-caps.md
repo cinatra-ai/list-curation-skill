@@ -27,12 +27,12 @@ On stuck (`pending_approval` for more than 6 cycles) or when the cap is reached:
 
 ## Stop early or go on
 
-A failure of one company or one contact goes into `failures` and `collect` goes on. `collect` stops early, with no members and one failure, only when:
+A failure of one company or one contact goes into `failures` and `collect` goes on. `collect` stops early, with one failure and no members, only when:
 
 1. `targetMemberType` is not supported (stage `validate`).
-2. The scrape failed, waited for an approval or gave no item (stage `web-scrape`).
+2. The scrape failed, waited for an approval or gave no item (stage `web-scrape`). After a review, `collect` returns the rows it kept.
 
-`create` stops early only when `crm_list_create` throws: without a list there is nothing to add members to.
+`create` stops early only when there is no approved member, and then creates no list, or when `crm_list_create` throws: without a list there is nothing to add members to.
 
 ## Scope notes
 
