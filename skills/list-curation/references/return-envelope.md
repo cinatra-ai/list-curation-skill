@@ -23,7 +23,7 @@ Each model step of the list curator returns one JSON object with exactly the out
 }
 ```
 
-- `memberCount` is the number of members that were ACTUALLY added, not the number approved.
+- `memberCount` is the number of different members that were ACTUALLY added, not the number of approved rows. Two rows with the same `objectId` are one member.
 - `accountsCreated` and `contactsCreated` count the CRM records that the approved rows name as newly created; `0` when the rows do not say.
 - When the list could not be created, `listId` is `""`, `memberCount` is `0`, `failures` has the one entry of the stage `crm-list-create`, and `summary` says that no member was added.
 

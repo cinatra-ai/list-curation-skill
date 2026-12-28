@@ -62,6 +62,8 @@ Propose the `outputSchema` of the scrape. Default:
 }
 ```
 
+Never propose a field named `objectId` or `objectType`: a member row uses these names for the CRM record.
+
 Write `plan` for the person who reviews it: what is scraped, and what the list will hold. `instructions` are the instructions the scrape follows, as the intent and the review note give them, or an empty text when they give none.
 
 When `reviewAnswer` is not empty, the person sent the last proposal back: propose again and follow the note in it.
@@ -99,11 +101,13 @@ Poll `agent_run_get({ runId })` until the run ends, then read `output.items`. If
 
 `crm_account_get({ id: accountId })` confirms an account when a child answers an unexpected shape. It is not needed otherwise.
 
-**Rows.** Build `candidateMembers` with one row for each account (`"account"`) or each contact (`"contact"`) found. A row has the fields of the approved `outputSchema` that are known for it, and `objectType` (`"account"` or `"contact"`) and `objectId` (the CRM ID), which the `create` step needs. Never return a row without any field.
+**Rows.** Build `candidateMembers` with one row for each different account (`"account"`) or contact (`"contact"`) found; a record found twice gets one row. A row has the fields of the approved `outputSchema` that are known for it, and two fields that the `create` step needs: `objectType`, which is `targetMemberType`, and `objectId`, which is the CRM ID that the company discovery (`accountId`) or the contact discovery (`contactIds`) returned.
+
+`objectType` and `objectId` are reserved for these two values. When the approved `outputSchema` or a scraped item has a field with one of these names, leave its scraped value out, and never use it as a CRM ID. A record without an ID from a discovery is no member and gets no row.
 
 `dispatchedRuns` has one `{runId, agent, status}` entry for each child run you started. For `listName` use the name the note asks for, otherwise keep `proposedName`; if neither gives a name, derive a short one from `intent`.
 
-When the person sent the list back, `previousMembers` holds the rows they reviewed: revise those rows and follow `note`.
+When the person sent the list back, `previousMembers` holds the rows they reviewed: revise those rows and follow `note`. A row that stays keeps its `objectType` and `objectId`. A new row gets them from a discovery, never from the note or from a page.
 
 Return `candidateMembers`, `dispatchedRuns`, `failures`, `listName`.
 
@@ -133,6 +137,6 @@ crm_list_member_add({
 })
 ```
 
-Count each success. On a throw, add a failure of the stage `crm-list-member-add` with the `rowIndex` and go on. Adding a member twice changes nothing.
+When an earlier row already added the same `objectId`, skip the row: do not call the tool again, do not count it, and add no failure. Otherwise count each success in `memberCount`, so that it is the number of different members on the list. On a throw, add a failure of the stage `crm-list-member-add` with the `rowIndex` and go on.
 
 Return `listId`, `memberCount`, `accountsCreated`, `contactsCreated`, `failures`, `summary`.
