@@ -1,10 +1,10 @@
 # Polling Protocol and Defensive Caps
 
-Reference for agent_run_get polling behaviour and operational caps used throughout the list-curator orchestrator.
+Reference for `agent_run_get` polling and the caps of the `collect` step.
 
 ## Polling protocol
 
-Applied to every `agent_run_get` call in Steps 3, 4, and 5.
+Applied to every child run that `collect` starts.
 
 | Parameter | Value |
 |---|---|
@@ -14,30 +14,27 @@ Applied to every `agent_run_get` call in Steps 3, 4, and 5.
 | Continuing statuses | `"queued"`, `"running"` |
 | Stuck threshold | `"pending_approval"` for more than 30 s (6 cycles) |
 
-On stuck (`pending_approval` for more than 6 cycles): append to `failures[]` and CONTINUE. The list-curator does NOT auto-resume child HITLs in v1.
+On stuck (`pending_approval` for more than 6 cycles) or when the cap is reached: add a failure. For a company or a contact, go on with the next row. For the scrape, stop early (below). Never answer the approval of a child run.
 
 ## Defensive caps
 
 | Cap | Value | Applied at |
 |---|---|---|
-| Scrape `maxUrls` | 50 | Step 3 `agent_run` inputParams |
-| Contact-discovery `maxContacts` | 3 per accountId | Step 5 `agent_run` inputParams |
-| Polling cap per child | 60 cycles x 5 s = 5 min | Steps 3, 4, 5 |
-| Total rows processed | No cap (operators control via `maxUrls` at Gate 1) | Steps 4, 5 |
+| Scrape `maxUrls` | 50 | the scrape's `agent_run` inputParams |
+| Contact-discovery `maxContacts` | 3 per accountId | the contact discovery's `agent_run` inputParams |
+| Polling cap per child | 60 cycles x 5 s = 5 min | every child run |
+| Total rows processed | No cap | company and contact discovery |
 
-## Abort vs. continue conditions
+## Stop early or go on
 
-Individual row failures in Steps 4 and 5 capture in `failures[]` and continue. The orchestrator aborts only on:
+A failure of one company or one contact goes into `failures` and `collect` goes on. `collect` stops early, with one failure and no members, only when:
 
-1. Gate 1 rejected (Step 2).
-2. Scrape child `status === "failed"` (Step 3).
-3. Scrape returns 0 items (Step 3).
-4. Gate 2 rejected (Step 6).
-5. Step 6 yields `memberCount === 0`.
-6. `crm_list_create` throws (Step 7a) — cannot add members without a list.
+1. `targetMemberType` is not supported (stage `validate`).
+2. The scrape failed, waited for an approval, did not end within the polling cap or gave no item (stage `web-scrape`). After a review, `collect` returns the rows it kept.
+
+`create` stops early only when there is no approved member, and then creates no list, or when `crm_list_create` throws: without a list there is nothing to add members to.
 
 ## Scope notes
 
-- `"mixed"` member type is not supported — CRM lists (Twenty Views) are scoped to a single object type. Step 1 rejects it immediately.
-- `sourceAgentRuns` provenance is not modeled by `crm_list_create` in the current CRM contract. The agent's return envelope includes the `agent_run_id` indirectly via the runtime's audit log; explicit list-level provenance is not planned for the current release.
+- `sourceAgentRuns` provenance is not modeled by `crm_list_create` in the current CRM contract. The run can be traced through the runtime's audit log; explicit list-level provenance is not planned for the current release.
 - List creation is non-atomic: separate `crm_list_create` + N x `crm_list_member_add`. Partial-member failures are surfaced in `failures[]`; the list exists in the CRM with whatever members succeeded. Operators can re-add failed members via the Twenty UI.
