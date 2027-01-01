@@ -99,11 +99,11 @@ agent_run({
 
 Always send all of `seedUrls`, `outputSchema`, `outputSchemaSource` and `instructions`: without one of them the scrape stops at a setup question that nobody answers. `outputSchemaSource` is empty because the schema is handed over directly.
 
-Poll `agent_run_get({ runId })` until the run ends, then read `output.items`. If the scrape fails, waits for an approval or gives no item, stop here and add one failure of the stage `web-scrape`. Return no members, or after a review the rows you kept.
+Poll `agent_run_get({ runId })` until the run ends, as [`references/polling-and-caps.md`](references/polling-and-caps.md) says, then read `output.items`. The scrape has failed when it fails, waits for an approval, does not end within the polling cap or gives no item: then stop here and add one failure of the stage `web-scrape`. Return no members, or after a review the rows you kept.
 
 **Companies.** For each scraped item, dispatch `@cinatra-ai/company-discovery-agent` with `companyName: item.companyName` and `domain: item.website`, and poll it. On success keep its `accountId`. Otherwise add a failure of the stage `company-discovery` with the position of the item (from 0) as `rowIndex`, and go on with the next item.
 
-**People.** Only for `targetMemberType` `"contact"`: for each `accountId`, dispatch `@cinatra-ai/contact-discovery-agent` with `accountId`, `titlePatterns: ["founder", "CEO", "CTO"]` and `maxContacts: 3`, and poll it. On success keep its `contactIds`. Otherwise add a failure of the stage `contact-discovery` with the `rowIndex` and the `accountId`, and go on.
+**People.** Only for `targetMemberType` `"contact"`: for each `accountId`, dispatch `@cinatra-ai/contact-discovery-agent` with `accountId`, `titlePatterns: ["founder", "CEO", "CTO"]` (or the titles that the instructions or the note name) and `maxContacts: 3`, and poll it. On success keep its `contactIds`. Otherwise add a failure of the stage `contact-discovery` with the `rowIndex` and the `accountId`, and go on.
 
 `crm_account_get({ id: accountId })` confirms an account when a child answers an unexpected shape. It is not needed otherwise.
 

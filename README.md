@@ -1,6 +1,6 @@
 # Cinatra List Curation Skill
 
-The orchestration methodology behind Cinatra's list curator: how to turn an ask like "Y Combinator W24 batch — get founder contacts" into a reviewed CRM list. It sequences the scrape plan, the two human approval gates, the child-agent dispatches, and the list creation, and it defines exactly what comes back. It is the knowledge half of `@cinatra-ai/list-curator-agent`, packaged as its own skill so any extension that declares a dependency on it gets the same discipline.
+The orchestration methodology behind Cinatra's list curator: how to turn an ask like "Y Combinator W24 batch — get founder contacts" into a reviewed CRM list. It covers the three steps of the agent: the scrape plan, the child-agent dispatches and the list creation. A person reviews the plan and then the members between these steps, and the skill defines exactly what each step returns. It is the knowledge half of `@cinatra-ai/list-curator-agent`, packaged as its own skill so any extension that declares a dependency on it gets the same discipline.
 
 **Install:** Install `@cinatra-ai/list-curation-skill` in your Cinatra instance. `@cinatra-ai/list-curator-agent` installs it automatically as a declared dependency.
 

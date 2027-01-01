@@ -30,12 +30,12 @@ Each model step of the list curator returns one JSON object with exactly the out
 
 ## Failure entries
 
-An entry has `stage` and `error`, and `rowIndex` or `accountId` where the table says so. No other field is kept.
+An entry has `stage` and `error`, and `rowIndex` or `accountId` where the table says so. No other field is kept. When the answer must carry a field that the entry has no value for, `rowIndex` is `-1` and `accountId` is an empty text.
 
 | stage | Step | rowIndex | accountId | When |
 |---|---|---|---|---|
 | `validate` | collect | — | — | `targetMemberType` is not supported |
-| `web-scrape` | collect | — | — | the scrape failed, waited for an approval or gave no item |
+| `web-scrape` | collect | — | — | the scrape failed, waited for an approval, did not end within the polling cap or gave no item |
 | `company-discovery` | collect | present | — | no account for this row |
 | `contact-discovery` | collect | present | present | no contacts for this account |
 | `crm-list-create` | create | — | — | the list could not be created |

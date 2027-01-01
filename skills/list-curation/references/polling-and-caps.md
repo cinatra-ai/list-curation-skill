@@ -30,11 +30,11 @@ On stuck (`pending_approval` for more than 6 cycles) or when the cap is reached:
 A failure of one company or one contact goes into `failures` and `collect` goes on. `collect` stops early, with one failure and no members, only when:
 
 1. `targetMemberType` is not supported (stage `validate`).
-2. The scrape failed, waited for an approval or gave no item (stage `web-scrape`). After a review, `collect` returns the rows it kept.
+2. The scrape failed, waited for an approval, did not end within the polling cap or gave no item (stage `web-scrape`). After a review, `collect` returns the rows it kept.
 
 `create` stops early only when there is no approved member, and then creates no list, or when `crm_list_create` throws: without a list there is nothing to add members to.
 
 ## Scope notes
 
-- `sourceAgentRuns` provenance is not modeled by `crm_list_create` in the current CRM contract. The agent's return envelope includes the `agent_run_id` indirectly via the runtime's audit log; explicit list-level provenance is not planned for the current release.
+- `sourceAgentRuns` provenance is not modeled by `crm_list_create` in the current CRM contract. The run can be traced through the runtime's audit log; explicit list-level provenance is not planned for the current release.
 - List creation is non-atomic: separate `crm_list_create` + N x `crm_list_member_add`. Partial-member failures are surfaced in `failures[]`; the list exists in the CRM with whatever members succeeded. Operators can re-add failed members via the Twenty UI.
